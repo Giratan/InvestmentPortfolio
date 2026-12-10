@@ -988,3 +988,10 @@
   `API_DOCS_ENABLED=true`, payment cards capped at 10 per user with
   duplicate-PAN rejection (409/422), and corrupt session payloads
   self-heal instead of returning 500.
+
+- Added `frontend/` — React 19 + Vite + TypeScript + Tailwind v4
+  skeleton: session-cookie auth with CSRF-token handling and
+  automatic retry, protected routes, sidebar layout, working
+  login/register, dashboard, accounts (create account + test
+  cards), portfolios list; `/api` proxied to the backend in dev.
+  Design-system pass pending approved mockups.
