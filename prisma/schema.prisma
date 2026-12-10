@@ -1,0 +1,639 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRoleName {
+  INVESTOR
+  ADMIN
+}
+
+enum AssetTypeName {
+  STOCK
+  BOND
+  ETF
+  FUND
+  OTHER
+}
+
+enum ReportFormatName {
+  PDF
+  DOCX
+  HTML
+}
+
+enum AnalysisStatus {
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum MarketDataSourceType {
+  ADMIN_IMPORT
+  PROVIDER
+}
+
+enum MarketDataAuthType {
+  NONE
+  BEARER_TOKEN_ENV
+  API_KEY_HEADER_ENV
+  API_KEY_QUERY_ENV
+}
+
+enum BenchmarkRateSourceCode {
+  RUONIA
+  SOFR
+  ESTR
+}
+
+enum AccountTransactionType {
+  DEPOSIT
+  WITHDRAWAL
+  PORTFOLIO_INVEST
+  PORTFOLIO_PAYOUT
+}
+
+enum AccountTransactionStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REVERSED
+}
+
+enum PaymentCardStatus {
+  ACTIVE
+  BLOCKED
+}
+
+enum LedgerDirection {
+  DEBIT
+  CREDIT
+}
+
+enum CorporateActionType {
+  DIVIDEND
+  SPLIT
+}
+
+enum TradeSide {
+  BUY
+  SELL
+}
+
+enum NotificationType {
+  DIVIDEND_UPCOMING
+  PRICE_MOVE
+  ANALYSIS_READY
+  GOAL_PROGRESS
+  SYSTEM
+}
+
+enum GoalType {
+  PORTFOLIO_VALUE
+  MONTHLY_INCOME
+}
+
+model Role {
+  id          String       @id @default(cuid())
+  name        UserRoleName @unique
+  description String?
+  users       User[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+model User {
+  id                      String                   @id @default(cuid())
+  roleId                  String
+  role                    Role                     @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  email                   String                   @unique @db.VarChar(254)
+  passwordHash            String
+  displayName             String
+  isActive                Boolean                  @default(true)
+  portfolios              Portfolio[]
+  auditEvents             AuditEvent[]
+  sessions                Session[]
+  privateHistoricalQuotes PrivateHistoricalQuote[]
+  account                 Account?
+  paymentCards            PaymentCard[]
+  watchlists              Watchlist[]
+  goals                   Goal[]
+  notifications           Notification[]
+  createdAt               DateTime                 @default(now())
+  updatedAt               DateTime                 @updatedAt
+
+  @@index([roleId])
+  @@index([isActive])
+}
+
+model Session {
+  id        String   @id @db.Char(64)
+  userId    String?  @db.VarChar(191)
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  data      String   @db.LongText
+  expiresAt DateTime @db.DateTime(3)
+  createdAt DateTime @default(now()) @db.DateTime(3)
+  updatedAt DateTime @updatedAt @db.DateTime(3)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model AssetType {
+  id        String        @id @default(cuid())
+  name      AssetTypeName @unique
+  assets    Asset[]
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+}
+
+model Sector {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  assets    Asset[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Currency {
+  id                        String                     @id @default(cuid())
+  code                      String                     @unique
+  name                      String
+  assets                    Asset[]
+  portfolios                Portfolio[]
+  benchmarkRateObservations BenchmarkRateObservation[]
+  accounts                   Account[]
+  transactions               AccountTransaction[]
+  ledgerEntries              LedgerEntry[]
+  fxTransactions             AccountTransaction[] @relation("FxCurrency")
+  tradeCurrency              PortfolioTrade[]
+  rateBase                   CurrencyRate[]       @relation("RateBase")
+  rateQuote                  CurrencyRate[]       @relation("RateQuote")
+  createdAt                 DateTime                   @default(now())
+  updatedAt                 DateTime                   @updatedAt
+}
+
+model Asset {
+  id                      String                   @id @default(cuid())
+  assetTypeId             String
+  assetType               AssetType                @relation(fields: [assetTypeId], references: [id], onDelete: Restrict)
+  sectorId                String?
+  sector                  Sector?                  @relation(fields: [sectorId], references: [id], onDelete: SetNull)
+  currencyId              String
+  currency                Currency                 @relation(fields: [currencyId], references: [id], onDelete: Restrict)
+  ticker                  String
+  name                    String
+  externalCode            String?
+  isActive                Boolean                  @default(true)
+  positions               PortfolioAsset[]
+  quotes                  Quote[]
+  privateHistoricalQuotes PrivateHistoricalQuote[]
+  realtimeQuotes          RealtimeQuote[]
+  trades                  PortfolioTrade[]
+  corporateActions        CorporateAction[]
+  watchlistItems          WatchlistItem[]
+  createdAt               DateTime                 @default(now())
+  updatedAt               DateTime                 @updatedAt
+
+  @@unique([ticker, currencyId])
+  @@index([assetTypeId])
+  @@index([sectorId])
+  @@index([currencyId])
+  @@index([isActive])
+}
+
+model Portfolio {
+  id             String           @id @default(cuid())
+  userId         String
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name           String
+  baseCurrencyId String
+  baseCurrency   Currency         @relation(fields: [baseCurrencyId], references: [id], onDelete: Restrict)
+  investedAmount Decimal          @default(0) @db.Decimal(24, 8)
+  positions      PortfolioAsset[]
+  analyses       Analysis[]
+  trades         PortfolioTrade[]
+  accountTransactions AccountTransaction[]
+  goals               Goal[]
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  deletedAt      DateTime?
+
+  @@index([userId])
+  @@index([baseCurrencyId])
+  @@index([deletedAt])
+}
+
+model PortfolioAsset {
+  id            String    @id @default(cuid())
+  portfolioId   String
+  portfolio     Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  assetId       String
+  asset         Asset     @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  quantity      Decimal   @db.Decimal(24, 8)
+  weight        Decimal   @db.Decimal(7, 4)
+  purchasePrice Decimal   @db.Decimal(24, 8)
+  acquiredAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([portfolioId, assetId])
+  @@index([assetId])
+}
+
+model Quote {
+  id         String           @id @default(cuid())
+  assetId    String
+  asset      Asset            @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  sourceId   String
+  source     MarketDataSource @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  tradeDate  DateTime         @db.Date
+  openPrice  Decimal          @db.Decimal(24, 8)
+  closePrice Decimal          @db.Decimal(24, 8)
+  highPrice  Decimal          @db.Decimal(24, 8)
+  lowPrice   Decimal          @db.Decimal(24, 8)
+  volume     Decimal          @db.Decimal(36, 8)
+  createdAt  DateTime         @default(now())
+
+  @@unique([assetId, tradeDate, sourceId])
+  @@index([assetId, tradeDate])
+  @@index([sourceId])
+}
+
+model PrivateHistoricalQuote {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assetId    String
+  asset      Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  tradeDate  DateTime @db.Date
+  openPrice  Decimal  @db.Decimal(24, 8)
+  closePrice Decimal  @db.Decimal(24, 8)
+  highPrice  Decimal  @db.Decimal(24, 8)
+  lowPrice   Decimal  @db.Decimal(24, 8)
+  volume     Decimal  @db.Decimal(36, 8)
+  createdAt  DateTime @default(now()) @db.DateTime(3)
+
+  @@unique([userId, assetId, tradeDate])
+  @@index([assetId, tradeDate])
+}
+
+model MarketDataSource {
+  id                   String               @id @default(cuid())
+  code                 String               @unique @db.VarChar(64)
+  name                 String               @db.VarChar(191)
+  type                 MarketDataSourceType
+  priority             Int                  @default(100)
+  isEnabled            Boolean              @default(false)
+  endpointTemplate     String?              @db.VarChar(2048)
+  authType             MarketDataAuthType   @default(NONE)
+  credentialEnvKey     String?              @db.VarChar(191)
+  credentialHeaderName String?              @db.VarChar(64)
+  pollIntervalSeconds  Int                  @default(60)
+  mappingProfile       Json?
+  nextPollAt           DateTime?            @db.DateTime(3)
+  pollLeaseUntil       DateTime?            @db.DateTime(3)
+  lastPolledAt         DateTime?            @db.DateTime(3)
+  lastSucceededAt      DateTime?            @db.DateTime(3)
+  lastErrorCode        String?              @db.VarChar(32)
+  consecutiveFailures  Int                  @default(0)
+  quotes               Quote[]
+  realtimeQuotes       RealtimeQuote[]
+  createdAt            DateTime             @default(now()) @db.DateTime(3)
+  updatedAt            DateTime             @updatedAt @db.DateTime(3)
+
+  @@index([isEnabled, priority])
+  @@index([type, isEnabled, nextPollAt])
+}
+
+model RealtimeQuote {
+  id         String           @id @default(cuid())
+  assetId    String
+  asset      Asset            @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  sourceId   String
+  source     MarketDataSource @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  observedAt DateTime         @db.DateTime(3)
+  lastPrice  Decimal          @db.Decimal(24, 8)
+  bidPrice   Decimal?         @db.Decimal(24, 8)
+  askPrice   Decimal?         @db.Decimal(24, 8)
+  createdAt  DateTime         @default(now()) @db.DateTime(3)
+
+  @@unique([assetId, sourceId, observedAt])
+  @@index([assetId, observedAt])
+  @@index([sourceId, observedAt])
+}
+
+model BenchmarkRateObservation {
+  id                String                  @id @default(cuid())
+  currencyId        String
+  currency          Currency                @relation(fields: [currencyId], references: [id], onDelete: Restrict)
+  sourceCode        BenchmarkRateSourceCode
+  effectiveDate     DateTime                @db.Date
+  annualRatePercent Decimal                 @db.Decimal(9, 6)
+  sourceUrl         String                  @db.VarChar(2048)
+  fetchedAt         DateTime                @default(now()) @db.DateTime(3)
+
+  @@unique([sourceCode, effectiveDate])
+  @@index([currencyId, effectiveDate])
+}
+
+model Analysis {
+  id              String           @id @default(cuid())
+  portfolioId     String
+  portfolio       Portfolio        @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  status          AnalysisStatus   @default(RUNNING)
+  periodStart     DateTime         @db.Date
+  periodEnd       DateTime         @db.Date
+  riskFreeRate    Decimal?         @db.Decimal(9, 6)
+  confidenceLevel Decimal          @db.Decimal(5, 4)
+  portfolioReturn Decimal?         @db.Decimal(18, 8)
+  volatility      Decimal?         @db.Decimal(18, 8)
+  sharpeRatio     Decimal?         @db.Decimal(18, 8)
+  valueAtRisk     Decimal?         @db.Decimal(18, 8)
+  diversification Decimal?         @db.Decimal(7, 4)
+  concentration   Decimal?         @db.Decimal(7, 4)
+  resultSnapshot  Json?
+  errorMessage    String?
+  reports         Report[]
+  interpretations Interpretation[]
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  completedAt     DateTime?
+
+  @@index([portfolioId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model ReportFormat {
+  id        String           @id @default(cuid())
+  name      ReportFormatName @unique
+  reports   Report[]
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+}
+
+model Report {
+  id             String       @id @default(cuid())
+  analysisId     String
+  analysis       Analysis     @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  reportFormatId String
+  reportFormat   ReportFormat @relation(fields: [reportFormatId], references: [id], onDelete: Restrict)
+  title          String
+  filePath       String?
+  contentJson    Json?
+  createdAt      DateTime     @default(now())
+
+  @@index([analysisId])
+  @@index([reportFormatId])
+}
+
+model Interpretation {
+  id              String   @id @default(cuid())
+  analysisId      String
+  analysis        Analysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  locale          String   @default("ru")
+  source          String
+  summary         String   @db.Text
+  risks           Json
+  recommendations Json
+  createdAt       DateTime @default(now())
+
+  @@index([analysisId])
+  @@index([locale])
+}
+
+model AuditEvent {
+  id         String   @id @default(cuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action     String
+  entityType String
+  entityId   String?
+  details    Json?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+model Account {
+  id           String               @id @default(cuid())
+  userId       String               @unique
+  user         User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  currencyId   String
+  currency     Currency             @relation(fields: [currencyId], references: [id], onDelete: Restrict)
+  cashBalance  Decimal              @default(0) @db.Decimal(24, 8)
+  transactions AccountTransaction[]
+  ledgerEntries LedgerEntry[]
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+
+  @@index([currencyId])
+}
+
+model PaymentCard {
+  id          String            @id @default(cuid())
+  userId      String
+  user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  brand       String            @db.VarChar(32)
+  last4       String            @db.Char(4)
+  maskedPan   String            @db.VarChar(32)
+  panHash     String            @db.VarChar(64)
+  isTest      Boolean           @default(false)
+  testBalance Decimal?          @db.Decimal(24, 8)
+  status      PaymentCardStatus @default(ACTIVE)
+  transactions AccountTransaction[]
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@index([userId])
+}
+
+model PortfolioTrade {
+  id                String    @id @default(cuid())
+  portfolioId       String
+  portfolio         Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  assetId           String
+  asset             Asset     @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  side              TradeSide
+  quantity          Decimal   @db.Decimal(24, 8)
+  price             Decimal   @db.Decimal(24, 8)
+  fee               Decimal   @default(0) @db.Decimal(24, 8)
+  currencyId        String
+  currency          Currency  @relation(fields: [currencyId], references: [id], onDelete: Restrict)
+  settledAmount     Decimal   @db.Decimal(24, 8)
+  realizedProfitLoss Decimal? @db.Decimal(24, 8)
+  fxRate            Decimal?  @db.Decimal(24, 8)
+  fxRateDate        DateTime? @db.Date
+  fxSource          String?   @db.VarChar(64)
+  fxDirection       String?   @db.VarChar(8)
+  executedAt        DateTime  @db.DateTime(3)
+  createdAt         DateTime  @default(now())
+
+  @@index([portfolioId, executedAt])
+  @@index([assetId])
+}
+
+model CorporateAction {
+  id              String              @id @default(cuid())
+  assetId         String
+  asset           Asset               @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  type            CorporateActionType
+  amountPerShare  Decimal?            @db.Decimal(24, 8)
+  splitRatio      Decimal?            @db.Decimal(12, 6)
+  exDate          DateTime            @db.Date
+  payDate         DateTime?           @db.Date
+  source          String              @default("MANUAL") @db.VarChar(64)
+  createdAt       DateTime            @default(now())
+
+  @@unique([assetId, type, exDate])
+  @@index([assetId, exDate])
+}
+
+model Watchlist {
+  id        String          @id @default(cuid())
+  userId    String
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String          @db.VarChar(191)
+  items     WatchlistItem[]
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  @@index([userId])
+}
+
+model WatchlistItem {
+  id          String    @id @default(cuid())
+  watchlistId String
+  watchlist   Watchlist @relation(fields: [watchlistId], references: [id], onDelete: Cascade)
+  assetId     String
+  asset       Asset     @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  note        String?   @db.VarChar(512)
+  createdAt   DateTime  @default(now())
+
+  @@unique([watchlistId, assetId])
+  @@index([assetId])
+}
+
+model Goal {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name            String   @db.VarChar(191)
+  type            GoalType
+  targetAmount    Decimal  @db.Decimal(24, 8)
+  targetDate      DateTime? @db.Date
+  portfolioId     String?
+  portfolio       Portfolio? @relation(fields: [portfolioId], references: [id], onDelete: SetNull)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model Notification {
+  id         String           @id @default(cuid())
+  userId     String
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type       NotificationType
+  title      String           @db.VarChar(191)
+  body       String           @db.Text
+  entityType String?          @db.VarChar(64)
+  entityId   String?          @db.VarChar(191)
+  dedupeKey  String           @db.VarChar(191)
+  readAt     DateTime?
+  createdAt  DateTime         @default(now())
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, createdAt])
+  @@index([readAt])
+}
+
+model AccountTransaction {
+  id              String                  @id @default(cuid())
+  accountId       String
+  account         Account                 @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  type            AccountTransactionType
+  status          AccountTransactionStatus @default(PENDING)
+  amount          Decimal                 @db.Decimal(24, 8)
+  currencyId      String
+  currency        Currency                @relation(fields: [currencyId], references: [id], onDelete: Restrict)
+  portfolioId     String?
+  portfolio       Portfolio?              @relation(fields: [portfolioId], references: [id], onDelete: SetNull)
+  paymentCardId   String?
+  paymentCard     PaymentCard?            @relation(fields: [paymentCardId], references: [id], onDelete: SetNull)
+  fxAmount        Decimal?                @db.Decimal(24, 8)
+  fxCurrencyId    String?
+  fxCurrency      Currency?               @relation("FxCurrency", fields: [fxCurrencyId], references: [id], onDelete: Restrict)
+  fxRate          Decimal?                @db.Decimal(24, 8)
+  fxRateDate      DateTime?               @db.Date
+  fxSource        String?                 @db.VarChar(64)
+  fxDirection     String?                 @db.VarChar(8)
+  description     String?                 @db.VarChar(512)
+  ledgerEntries   LedgerEntry[]
+  completedAt     DateTime?
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+
+  @@index([accountId, createdAt])
+  @@index([portfolioId])
+  @@index([paymentCardId])
+  @@index([status])
+}
+
+model LedgerEntry {
+  id            String              @id @default(cuid())
+  transactionId String
+  transaction   AccountTransaction  @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  accountId     String
+  account       Account             @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  direction     LedgerDirection
+  amount        Decimal             @db.Decimal(24, 8)
+  currencyId    String
+  currency      Currency            @relation(fields: [currencyId], references: [id], onDelete: Restrict)
+  memo          String?             @db.VarChar(512)
+  createdAt     DateTime            @default(now())
+
+  @@index([accountId, createdAt])
+  @@index([transactionId])
+}
+
+model CurrencyRate {
+  id               String   @id @default(cuid())
+  baseCurrencyId   String
+  baseCurrency     Currency @relation("RateBase", fields: [baseCurrencyId], references: [id], onDelete: Cascade)
+  quoteCurrencyId  String
+  quoteCurrency    Currency @relation("RateQuote", fields: [quoteCurrencyId], references: [id], onDelete: Cascade)
+  rate             Decimal  @db.Decimal(24, 8)
+  rateDate         DateTime @db.Date
+  source           String   @db.VarChar(64)
+  createdAt        DateTime @default(now())
+
+  @@unique([baseCurrencyId, quoteCurrencyId, rateDate, source])
+  @@index([baseCurrencyId, quoteCurrencyId, rateDate])
+}
+
+model IdempotencyRecord {
+  id             String   @id @default(cuid())
+  userId         String
+  method         String
+  route          String
+  key            String
+  requestHash    String
+  status         String
+  responseStatus Int?
+  responseBody   Json?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([userId, method, route, key])
+  @@index([createdAt])
+}
