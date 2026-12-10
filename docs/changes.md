@@ -995,3 +995,17 @@
   login/register, dashboard, accounts (create account + test
   cards), portfolios list; `/api` proxied to the backend in dev.
   Design-system pass pending approved mockups.
+- Frontend: full investor UI — dashboard KPIs, portfolios
+  (list/create/detail with valuation, positions, trades,
+  rebalancing, benchmark), accounts & cards with deposit/withdraw,
+  asset catalog, watchlist, goals, notifications.
+- Admin panel (`/admin/*`, ADMIN role only): dashboard with live
+  counters and audit feed, user management (create/role/block),
+  catalog references (assets/currencies/sectors with tabs),
+  market-data sources (CRUD, enable/disable, historical quote
+  import, AI mapping suggestions), currency rates (manual + CBR
+  sync), benchmark rates sync, corporate actions
+  (dividends/splits), audit log with filters. Role-separated
+  routing: admins land on /admin, investors on /dashboard.
+- Catalog seeded with 16 MOEX-style instruments and 6 sectors;
+test assets deactivated.

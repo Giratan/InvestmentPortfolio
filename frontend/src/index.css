@@ -2,6 +2,27 @@
 
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+
+  --color-ink-950: #0a0e14;
+  --color-ink-900: #0f141d;
+  --color-ink-850: #131a24;
+  --color-ink-800: #1a2332;
+  --color-ink-700: #273349;
+  --color-ink-600: #3a4a63;
+  --color-ink-400: #7d8ea3;
+  --color-ink-300: #a9b6c6;
+  --color-ink-200: #cfd8e3;
+  --color-ink-100: #e8edf4;
+
+  --color-accent-300: #5eead4;
+  --color-accent-400: #2dd4bf;
+  --color-accent-500: #14b8a6;
+  --color-accent-600: #0d9488;
+
+  --color-up: #34d399;
+  --color-down: #f87171;
+
+  --radius-card: 0.875rem;
 }
 
 html,
@@ -11,5 +32,17 @@ body,
 }
 
 body {
-  @apply bg-zinc-950 text-zinc-100 antialiased;
+  @apply bg-ink-950 text-ink-100 antialiased;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  @apply rounded-full bg-ink-700;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
 }

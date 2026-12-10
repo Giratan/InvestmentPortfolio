@@ -32,22 +32,22 @@ export function RegisterPage() {
       <Card title="Регистрация">
         <form onSubmit={onSubmit} className="flex w-80 flex-col gap-4">
           <label className="flex flex-col gap-1 text-sm">
-            <span className="text-zinc-400">Имя</span>
+            <span className="text-ink-400">Имя</span>
             <Input required maxLength={100} value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
           </label>
           <label className="flex flex-col gap-1 text-sm">
-            <span className="text-zinc-400">Email</span>
+            <span className="text-ink-400">Email</span>
             <Input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
           </label>
           <label className="flex flex-col gap-1 text-sm">
-            <span className="text-zinc-400">Пароль (мин. 12 символов)</span>
+            <span className="text-ink-400">Пароль (мин. 12 символов)</span>
             <Input type="password" autoComplete="new-password" required minLength={12} maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} />
           </label>
           <ErrorNotice message={error} />
           <Button type="submit" disabled={pending}>
             {pending ? 'Создание…' : 'Создать аккаунт'}
           </Button>
-          <p className="text-center text-sm text-zinc-500">
+          <p className="text-center text-sm text-ink-500">
             Уже есть аккаунт?{' '}
             <Link to="/login" className="text-emerald-400 hover:underline">
               Войти
