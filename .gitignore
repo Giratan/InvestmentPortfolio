@@ -1,5 +1,46 @@
+# Dependencies
 node_modules/
+
+# Build output
 dist/
+*.tsbuildinfo
+
+# Environment & secrets — never commit
 .env
-.env.*.tmp
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Test & coverage artifacts
 coverage/
+*.lcov
+.nyc_output/
+test-out*.txt
+*.log
+
+# OS / editor noise
+Thumbs.db
+Desktop.ini
+.DS_Store
+*.swp
+*~
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+
+# Tooling caches
+.eslintcache
+.turbo/
+.cache/
+
+# Database / local data dumps
+*.sql.gz
+*.dump
+backups/
+
+# OneDrive sync artifacts (if the repo lives inside OneDrive)
+~$*
+*.tmp
+*.temp
