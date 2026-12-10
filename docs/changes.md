@@ -973,3 +973,9 @@
   external narrative path via an injected provider.
 - Quick review and verification: all 55 tests pass; TypeScript build and
   ESLint pass; no schema migration was required.
+
+- Squashed the 19 Prisma migrations into a single baseline
+  `20261211000000_init` generated from `schema.prisma` (dev-stage
+  baseline; existing databases mark it applied via `migrate resolve`).
+  `migration_lock.toml` retained; verified `migrate status` clean
+  and no schema drift.
