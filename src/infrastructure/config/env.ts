@@ -12,7 +12,8 @@ const envSchema = z.object({
   AI_OLLAMA_MODEL: z.string().min(1).optional(),
   AI_API_BASE_URL: z.string().url().optional(),
   AI_API_KEY: z.string().min(1).max(4_000).optional(),
-  AI_API_MODEL: z.string().min(1).max(200).optional()
+  AI_API_MODEL: z.string().min(1).max(200).optional(),
+  API_DOCS_ENABLED: z.enum(["true", "false"]).optional()
 });
 
 export type ServerEnv = z.infer<typeof envSchema>;

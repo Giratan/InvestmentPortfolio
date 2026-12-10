@@ -28,7 +28,15 @@ export class PrismaSessionStore extends session.Store {
           return;
         }
 
-        callback(null, JSON.parse(record.data) as SessionData);
+        let sessionData: SessionData;
+        try {
+          sessionData = JSON.parse(record.data) as SessionData;
+        } catch {
+          await this.prisma.session.deleteMany({ where: { id: record.id } });
+          callback(null, null);
+          return;
+        }
+        callback(null, sessionData);
       })
       .catch(callback);
   }

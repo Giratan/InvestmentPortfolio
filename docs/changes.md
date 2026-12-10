@@ -979,3 +979,12 @@
   baseline; existing databases mark it applied via `migrate resolve`).
   `migration_lock.toml` retained; verified `migrate status` clean
   and no schema drift.
+
+- Code-review fixes: full position liquidation allowed (SELL qty ==
+  holding leaves a zero-quantity position; oversell still rejected),
+  audit/polling errors routed through the structured logger via injected
+  callbacks, FX rates cached per request in portfolio valuation,
+  `/docs`+`/openapi.json` disabled in production unless
+  `API_DOCS_ENABLED=true`, payment cards capped at 10 per user with
+  duplicate-PAN rejection (409/422), and corrupt session payloads
+  self-heal instead of returning 500.

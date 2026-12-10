@@ -77,7 +77,10 @@ async function startServer(): Promise<void> {
     new PrismaAuthUserRepository(prisma),
     new Argon2PasswordHasher()
   );
-  const auditService = new AuditService(new PrismaAuditEventRepository(prisma));
+  const auditService = new AuditService(
+    new PrismaAuditEventRepository(prisma),
+    (error) => logger.error({ error }, "audit event recording failed")
+  );
   const authUserRepository = new PrismaAuthUserRepository(prisma);
   const passwordHasher = new Argon2PasswordHasher();
   const userAdminService = new UserAdminService(authUserRepository, passwordHasher);
@@ -203,7 +206,8 @@ async function startServer(): Promise<void> {
     new MarketDataPollingService(
       new PrismaMarketDataPollingRepository(prisma),
       new HttpsRealtimeMarketDataFetcher()
-    )
+    ),
+    (error) => logger.error({ error }, "scheduled market data polling failed")
   );
   const app = createApp({
     authService,
@@ -237,6 +241,8 @@ async function startServer(): Promise<void> {
     sessionStore,
     secureCookies,
     trustProxyHops: env.TRUST_PROXY_HOPS,
+    apiDocsEnabled:
+      env.NODE_ENV !== "production" || env.API_DOCS_ENABLED === "true",
     readinessCheck: async () => {
       try {
         await prisma.$queryRaw`SELECT 1`;

@@ -102,7 +102,7 @@ export class PrismaPortfolioTradeRepository implements PortfolioTradeRepository 
         }
       } else {
         const sold = await tx.portfolioAsset.updateMany({
-          where: { id: input.positionId, quantity: { gt: quantity } },
+          where: { id: input.positionId, quantity: { gte: quantity } },
           data: { quantity: { decrement: quantity } }
         });
         if (sold.count === 0) {

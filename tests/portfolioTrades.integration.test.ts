@@ -258,19 +258,38 @@ test("portfolio trades settle against invested amount and valuation aggregates p
     });
     assert.equal(afterFxBuy.investedAmount.toString(), "8890");
 
-    const sellAll = await fetch(`${testServer.url}/api/portfolios/${portfolio.id}/trades`, {
+    const oversell = await fetch(`${testServer.url}/api/portfolios/${portfolio.id}/trades`, {
       method: "POST",
       headers: authHeaders,
       body: JSON.stringify({
         assetId: usdAsset.id,
         side: "SELL",
-        quantity: "15",
+        quantity: "16",
         price: "120"
       })
     });
-    assert.equal(sellAll.status, 422);
+    assert.equal(oversell.status, 422);
 
     const sell = await fetch(`${testServer.url}/api/portfolios/${portfolio.id}/trades`, {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({
+        assetId: usdAsset.id,
+        side: "SELL",
+        quantity: "10",
+        price: "120"
+      })
+    });
+    assert.equal(sell.status, 201);
+    const afterSell = await testServer.prisma.portfolio.findUniqueOrThrow({
+      where: { id: portfolio.id },
+      include: { positions: true }
+    });
+    assert.equal(afterSell.investedAmount.toString(), "10090");
+    const usdPositionAfter = afterSell.positions.find((position) => position.assetId === usdAsset.id)!;
+    assert.equal(usdPositionAfter.quantity.toString(), "5");
+
+    const sellRemaining = await fetch(`${testServer.url}/api/portfolios/${portfolio.id}/trades`, {
       method: "POST",
       headers: authHeaders,
       body: JSON.stringify({
@@ -280,21 +299,21 @@ test("portfolio trades settle against invested amount and valuation aggregates p
         price: "120"
       })
     });
-    assert.equal(sell.status, 201);
-    const afterSell = await testServer.prisma.portfolio.findUniqueOrThrow({
+    assert.equal(sellRemaining.status, 201);
+    const afterFullSell = await testServer.prisma.portfolio.findUniqueOrThrow({
       where: { id: portfolio.id },
       include: { positions: true }
     });
-    assert.equal(afterSell.investedAmount.toString(), "9490");
-    const usdPositionAfter = afterSell.positions.find((position) => position.assetId === usdAsset.id)!;
-    assert.equal(usdPositionAfter.quantity.toString(), "10");
+    assert.equal(afterFullSell.investedAmount.toString(), "10690");
+    const usdPositionClosed = afterFullSell.positions.find((position) => position.assetId === usdAsset.id)!;
+    assert.equal(usdPositionClosed.quantity.toString(), "0");
 
     const tradesList = await fetch(`${testServer.url}/api/portfolios/${portfolio.id}/trades?limit=10`, {
       headers: { cookie: session.cookie }
     });
     assert.equal(tradesList.status, 200);
     const tradesBody = await tradesList.json() as { items: { side: string }[] };
-    assert.equal(tradesBody.items.length, 3);
+    assert.equal(tradesBody.items.length, 4);
 
     const valuation = await fetch(`${testServer.url}/api/portfolios/${portfolio.id}/valuation`, {
       headers: { cookie: session.cookie }
@@ -308,14 +327,14 @@ test("portfolio trades settle against invested amount and valuation aggregates p
       totals: { marketValuePortfolioCurrency: string; totalPortfolioValue: string };
     };
     assert.equal(valuationBody.portfolioCurrencyCode, "USD");
-    assert.equal(valuationBody.investedAmount, "9490");
+    assert.equal(valuationBody.investedAmount, "10690");
     assert.equal(valuationBody.unpricedPositions, 0);
 
     const usdValuation = valuationBody.positions.find((position) => position.assetId === usdAsset.id)!;
-    assert.equal(usdValuation.marketValuePortfolioCurrency, "1200");
+    assert.equal(usdValuation.marketValuePortfolioCurrency, "0");
     const rubValuation = valuationBody.positions.find((position) => position.assetId === rubAsset.id)!;
     assert.equal(rubValuation.marketValuePortfolioCurrency, "66.55");
-    assert.equal(valuationBody.totals.marketValuePortfolioCurrency, "1266.55");
+    assert.equal(valuationBody.totals.marketValuePortfolioCurrency, "66.55");
     assert.equal(valuationBody.totals.totalPortfolioValue, "10756.55");
 
     const taxReport = await fetch(`${testServer.url}/api/portfolios/${portfolio.id}/tax-report`, {
@@ -328,11 +347,15 @@ test("portfolio trades settle against invested amount and valuation aggregates p
       truncated: boolean;
     };
     assert.equal(taxBody.truncated, false);
-    assert.equal(taxBody.totals.tradesCount, 3);
+    assert.equal(taxBody.totals.tradesCount, 4);
     assert.equal(taxBody.totals.totalFees, "10");
-    assert.equal(taxBody.totals.realizedProfitLoss, "83.33333335");
-    const sellRow = taxBody.trades.find((trade) => trade.side === "SELL")!;
-    assert.equal(sellRow.realizedProfitLoss, "83.33333335");
+    assert.equal(taxBody.totals.realizedProfitLoss, "250.00000005");
+    const sellRows = taxBody.trades.filter((trade) => trade.side === "SELL");
+    assert.equal(sellRows.length, 2);
+    assert.deepEqual(
+      sellRows.map((trade) => trade.realizedProfitLoss).sort(),
+      ["166.6666667", "83.33333335"]
+    );
 
     const taxCsv = await fetch(`${testServer.url}/api/portfolios/${portfolio.id}/tax-report/export`, {
       headers: { cookie: session.cookie }

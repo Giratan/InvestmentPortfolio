@@ -102,7 +102,7 @@ export class PortfolioTradeService {
       }
     } else {
       const holdingScaled = parseScaled(position.quantity);
-      if (scaledCompare(holdingScaled, quantityScaled) <= 0) {
+      if (scaledCompare(holdingScaled, quantityScaled) < 0) {
         throw new InsufficientPositionQuantityError();
       }
     }

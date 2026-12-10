@@ -6,13 +6,16 @@ import type {
 } from "./AuditTypes.js";
 
 export class AuditService {
-  constructor(private readonly auditEvents: AuditEventRepository) {}
+  constructor(
+    private readonly auditEvents: AuditEventRepository,
+    private readonly onRecordError: (error: unknown) => void = () => undefined
+  ) {}
 
   async record(event: AuditEventInput): Promise<void> {
     try {
       await this.auditEvents.create(event);
     } catch (error: unknown) {
-      console.error("Audit event recording failed.", error);
+      this.onRecordError(error);
     }
   }
 

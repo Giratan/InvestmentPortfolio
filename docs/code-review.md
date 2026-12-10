@@ -5,86 +5,77 @@ paths (auth, sessions, CSRF, money movement, market-data HTTP), plus targeted
 greps for risky patterns. Verified against 64/64 integration tests, stress-test
 results (`docs/stress-test-report.md`) and `tsc`/`eslint` clean state.
 
+**Status: all actionable findings resolved** (see "Resolution" notes inline).
+
 ## Verdict
 
 The codebase is in good shape — well above typical course-project quality.
 Architecture (ports/adapters, services, thin routers), validation (zod),
-error envelope, audit trail and test coverage are consistent. Findings below
-are mostly minor; one functional quirk and a few hardening suggestions.
+error envelope, audit trail and test coverage are consistent.
 
-## Findings
+## Findings & resolutions
 
 ### Medium
 
-1. **Full position liquidation is impossible by design**
-   `PortfolioTradeService.execute` rejects `SELL` when `quantity >= holding`
-   (`scaledCompare(holding, qty) <= 0` → `InsufficientPositionQuantityError`),
-   and `PrismaPortfolioTradeRepository` mirrors it with
-   `quantity: { gt: quantity }`. A user can never close a position completely —
-   always dust remains. This is asserted by
-   `tests/portfolioTrades.integration.test.ts` (sellAll → 422), so it is
-   intentional, but it is unusual: real brokerages allow selling 100%.
-   If unintended, change both checks to `>=` / `gte` and delete the position
-   row (or keep it at 0) when quantity reaches zero.
+1. **Full position liquidation was impossible** — RESOLVED.
+   `PortfolioTradeService` required `quantity < holding` and the repository
+   used `quantity: { gt }`, so a position could never reach zero. Both checks
+   now allow `quantity == holding` (`scaledCompare(...) < 0` /
+   `{ gte }`). A fully-sold position remains as a zero-quantity row — this is
+   required because the API has no "add asset to existing portfolio" endpoint
+   (BUY needs an existing position row), and the average-cost formula handles
+   `quantity = 0` correctly. Covered by the updated
+   `portfolioTrades.integration.test.ts` (sell 10 + sell remaining 5 → qty "0").
 
-2. **Audit failures bypass the structured logger**
-   `AuditService.record` and `MarketDataPollingWorker` use bare
-   `console.error` instead of the pino `logger` used everywhere else. Audit
-   write failures are therefore invisible in structured logs / log
-   aggregation. One-line change each.
+2. **Audit/polling failures bypassed the structured logger** — RESOLVED.
+   `AuditService` and `MarketDataPollingWorker` now accept an injected
+   `onError`/`onRunError` callback (default no-op, preserving the
+   application-layer purity — no infrastructure imports); `main.ts` wires
+   both to `logger.error`.
 
-3. **N+1 FX lookups in valuation**
-   `PortfolioValuationService.getValuation` awaits
-   `currencyRateService.resolveRate` sequentially inside the position loop —
-   up to 2 DB queries per foreign-currency position per request. With many
-   positions this adds latency linearly. Fix: prefetch rates per
-   (currency pair, tradeDate) or cache within the request.
+3. **N+1 FX lookups in valuation** — RESOLVED.
+   `PortfolioValuationService.getValuation` caches `resolveRate` promises per
+   `(from, to, tradeDate)` for the duration of the request.
 
 ### Low / hardening
 
-4. **Swagger UI and `openapi.json` are public in all environments**
-   `/docs` and `/openapi.json` have no auth/env gate. Fine for dev; consider
-   disabling or admin-gating in production (`NODE_ENV` check in `app.ts`).
+4. **Swagger UI and `openapi.json` were public in all environments** —
+   RESOLVED. `createApp` accepts `apiDocsEnabled`; `main.ts` enables docs
+   unless `NODE_ENV=production`, with an `API_DOCS_ENABLED=true` escape hatch
+   (new optional env var, validated in `env.ts`).
 
-5. **Rate limiting is in-memory only**
-   `express-rate-limit` on register/login uses the default MemoryStore —
-   correct for the single-process deployment, but limits reset on restart
-   and won't be shared if the app ever runs multi-instance. Acceptable now;
-   document or move to a shared store when scaling out.
+5. **Rate limiting is in-memory only** — ACCEPTED LIMITATION.
+   `express-rate-limit` MemoryStore is correct for the single-process
+   deployment; limits reset on restart and would need a shared store
+   (Redis/DB) for multi-instance. Documented, no code change.
 
-6. **No cap on payment cards per user**
-   `registerCard` has no per-user card limit; a user can create unlimited
-   `PaymentCard` rows (PANs are hashed, so no secret leak, but unbounded row
-   growth). Consider a small limit (e.g. 10).
+6. **No cap on payment cards + duplicate PANs allowed** — RESOLVED.
+   `registerCard` now rejects when the user already has 10 cards
+   (`PaymentCardLimitError` → 422 `CARD_LIMIT_EXCEEDED`) or an ACTIVE card
+   with the same PAN hash exists (`DuplicatePaymentCardError` → 409
+   `CARD_ALREADY_REGISTERED`). New repository methods
+   `countPaymentCards` / `findActivePaymentCardByPanHash`. Blocked cards do
+   not block re-registration of the same PAN. Note: the count check is not
+   inside a transaction, so a determined concurrent burst could exceed the
+   limit by a few rows — acceptable for a test-mode feature.
 
-7. **Duplicate PANs are allowed**
-   `panHash` has no unique constraint and `registerCard` doesn't check for
-   an existing card with the same hash for the user. Real cards shouldn't be
-   registered twice; either reject duplicates or document as intentional
-   (test-mode convenience).
+7. **Session cookie vs absolute session cap** — NO CHANGE (was a
+   misread). Cookie `maxAge` 30 min is rolling (idle timeout); the 12 h
+   `authenticatedAt` cap is NOT dead code — a continuously active session is
+   force-logged-out at 12 h. Both bounds are intentional.
 
-8. **Session cookie vs absolute session cap mismatch**
-   Cookie `maxAge` is 30 min (rolling) while `authenticatedAt` allows 12 h.
-   Effective behaviour: idle timeout 30 min, hard cap unreachable because the
-   cookie/session expires first. Harmless, but the 12 h check is dead code
-   unless cookie maxAge is raised. Align the two values.
+8. **`PrismaSessionStore.get` JSON.parse failure → 500** — RESOLVED.
+   Corrupt session payloads now delete the row and return `null`
+   (self-healing) instead of surfacing a 500.
 
-9. **`PrismaSessionStore.get` JSON.parse failure → 500**
-   Corrupt session data throws inside `.then`, caught by `.catch(callback)`
-   → express-session surfaces a 500. Rare; could delete the row and return
-   `null` instead for self-healing.
+9. **`scaledMul` half-up rounding** — ACCEPTED. Fixed-point BigInt math with
+   8 decimals is deterministic and sufficient for the domain; drift vs exact
+   decimal is sub-cent across realistic trade counts.
 
-10. **`scaledMul` uses half-up rounding**
-    Fixed-point math (8 decimals, BigInt) is correct and safe, but
-    multiplication rounds half-up — over many trades tiny rounding drift vs.
-    exact decimal is possible. Acceptable for the domain; note it in
-    `docs/architecture.md` if precision claims are made.
-
-11. **No CORS middleware**
-    Deliberate same-origin posture (cookie `sameSite=lax`, no `Access-Control`
-    headers). If the frontend is served from another origin/port, it will
-    need a dev proxy or explicit CORS config. Confirm this matches the
-    frontend plan.
+10. **No CORS middleware** — ACCEPTED (deliberate). Same-origin cookie
+    posture (`sameSite=lax`, no CORS headers). If the frontend is served
+    from another origin it needs a dev proxy or explicit CORS config —
+    confirm with the frontend plan.
 
 ## Verified as solid (no action needed)
 
@@ -107,10 +98,3 @@ are mostly minor; one functional quirk and a few hardening suggestions.
   `Math.random` in security paths, no secrets in code/logs.
 - **Error handling**: consistent `{error:{code,message}}` envelope with
   requestId; unhandled errors logged and returned as generic 500.
-
-## Recommended order of work
-
-1. Decide on finding #1 (full SELL) — product decision, then small fix.
-2. Swap `console.error` → `logger.error` (#2) — trivial.
-3. Rate-cache FX lookups in valuation (#3) — small perf win.
-4. Env-gate `/docs` (#4) before any real deployment.

@@ -10,11 +10,13 @@ import {
   CardBlockedError,
   CardDeclinedError,
   CardNotFoundError,
+  DuplicatePaymentCardError,
   InsufficientAccountFundsError,
   InvalidAccountRequestError,
   InvalidCardPanError,
   LivePaymentsUnsupportedError,
   MissingExchangeRateError,
+  PaymentCardLimitError,
   PortfolioNotFoundError
 } from "../application/accounts/AccountErrors.js";
 import { recordRequestAudit } from "./audit.js";
@@ -75,6 +77,14 @@ function respondWithAccountError(error: unknown, request: Request, response: Res
   }
   if (error instanceof CardNotFoundError) {
     sendApiError(request, response, 404, "CARD_NOT_FOUND", "Payment card was not found.");
+    return true;
+  }
+  if (error instanceof DuplicatePaymentCardError) {
+    sendApiError(request, response, 409, "CARD_ALREADY_REGISTERED", "A payment card with this number is already registered.");
+    return true;
+  }
+  if (error instanceof PaymentCardLimitError) {
+    sendApiError(request, response, 422, "CARD_LIMIT_EXCEEDED", "The maximum number of payment cards has been reached.");
     return true;
   }
   if (error instanceof CardBlockedError) {

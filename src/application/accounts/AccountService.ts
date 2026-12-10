@@ -15,10 +15,12 @@ import {
   CardBlockedError,
   CardDeclinedError,
   CardNotFoundError,
+  DuplicatePaymentCardError,
   InvalidAccountRequestError,
   InvalidCardPanError,
   LivePaymentsUnsupportedError,
   MissingExchangeRateError,
+  PaymentCardLimitError,
   PortfolioNotFoundError
 } from "./AccountErrors.js";
 import type {
@@ -37,6 +39,7 @@ import type {
 
 const currencyCodePattern = /^[A-Z]{3}$/;
 const maximumAmount = "1000000";
+const maximumCardsPerUser = 10;
 const maximumTransactionLimit = 200;
 const minimumTransactionLimit = 1;
 
@@ -233,12 +236,23 @@ export class AccountService {
     const spec = testCards[digits];
     const brand = spec?.brand ?? detectBrand(digits);
     const last4 = digits.slice(-4);
+    const panHash = hashPan(digits);
+    const [cardCount, duplicate] = await Promise.all([
+      this.accountRepository.countPaymentCards(userId),
+      this.accountRepository.findActivePaymentCardByPanHash(userId, panHash)
+    ]);
+    if (duplicate) {
+      throw new DuplicatePaymentCardError();
+    }
+    if (cardCount >= maximumCardsPerUser) {
+      throw new PaymentCardLimitError();
+    }
     const card = await this.accountRepository.createPaymentCard({
       userId,
       brand,
       last4,
       maskedPan: `**** **** **** ${last4}`,
-      panHash: hashPan(digits),
+      panHash,
       isTest: spec !== undefined,
       testBalance: spec?.testBalance ?? undefined
     });

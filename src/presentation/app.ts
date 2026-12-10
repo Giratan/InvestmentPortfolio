@@ -86,6 +86,7 @@ interface AppOptions {
   secureCookies: boolean;
   trustProxyHops: number;
   readinessCheck?: () => Promise<boolean>;
+  apiDocsEnabled?: boolean;
 }
 
 export function createApp(options: AppOptions) {
@@ -150,9 +151,12 @@ export function createApp(options: AppOptions) {
     });
   });
 
-  app.get("/openapi.json", (_request, response) => {
-    response.status(200).json(openApiDocument);
-  });
+  const apiDocsEnabled = options.apiDocsEnabled !== false;
+  if (apiDocsEnabled) {
+    app.get("/openapi.json", (_request, response) => {
+      response.status(200).json(openApiDocument);
+    });
+  }
 
   const apiRouter = Router();
   apiRouter.use("/auth", createAuthRouter(
@@ -269,7 +273,9 @@ export function createApp(options: AppOptions) {
   app.use("/api/v1", apiRouter);
   app.use("/api", apiRouter);
 
-  app.use("/docs", swaggerUi.serve, swaggerUi.setup(openApiDocument));
+  if (apiDocsEnabled) {
+    app.use("/docs", swaggerUi.serve, swaggerUi.setup(openApiDocument));
+  }
 
   app.use((request, response) => {
     sendApiError(request, response, 404, "ROUTE_NOT_FOUND", "Route not found.");

@@ -41,7 +41,9 @@ export interface AccountRepository {
   findByUserId(userId: string): Promise<AccountRecord | null>;
   create(userId: string, currencyCode: string): Promise<AccountRecord>;
   listPaymentCards(userId: string): Promise<readonly PaymentCardRecord[]>;
+  countPaymentCards(userId: string): Promise<number>;
   findPaymentCard(cardId: string): Promise<PaymentCardRecord | null>;
+  findActivePaymentCardByPanHash(userId: string, panHash: string): Promise<PaymentCardRecord | null>;
   createPaymentCard(input: {
     userId: string;
     brand: string;

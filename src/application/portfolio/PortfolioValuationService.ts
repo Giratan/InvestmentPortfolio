@@ -48,6 +48,23 @@ export class PortfolioValuationService {
     }
 
     const positions: PortfolioValuationPosition[] = [];
+    const rateCache = new Map<
+      string,
+      Promise<{ rate: string; rateDate: string; source: string; direction: "DIRECT" | "INVERSE" } | null>
+    >();
+    const resolveRateCached = (
+      from: string,
+      to: string,
+      onOrBefore: string
+    ) => {
+      const key = `${from}->${to}@${onOrBefore}`;
+      let cached = rateCache.get(key);
+      if (!cached) {
+        cached = this.currencyRateService.resolveRate(from, to, onOrBefore);
+        rateCache.set(key, cached);
+      }
+      return cached;
+    };
     let marketValueTotal = 0n;
     let costBasisTotal = 0n;
     let unpriced = 0;
@@ -79,7 +96,7 @@ export class PortfolioValuationService {
       const portfolioCurrency = portfolio.baseCurrency.code;
       const needsFx = assetCurrency !== portfolioCurrency;
       const rate = needsFx
-        ? await this.currencyRateService.resolveRate(assetCurrency, portfolioCurrency, resolved.quote.tradeDate)
+        ? await resolveRateCached(assetCurrency, portfolioCurrency, resolved.quote.tradeDate)
         : null;
 
       const marketValuePortfolio = rate === null && !needsFx

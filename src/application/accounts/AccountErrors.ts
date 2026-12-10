@@ -26,6 +26,20 @@ export class InvalidCardPanError extends Error {
   }
 }
 
+export class PaymentCardLimitError extends Error {
+  constructor() {
+    super("The maximum number of payment cards has been reached.");
+    this.name = "PaymentCardLimitError";
+  }
+}
+
+export class DuplicatePaymentCardError extends Error {
+  constructor() {
+    super("A payment card with this number is already registered.");
+    this.name = "DuplicatePaymentCardError";
+  }
+}
+
 export class CardNotFoundError extends Error {
   constructor() {
     super("Payment card was not found.");

@@ -564,9 +564,9 @@ async function main() {
     check("overdraft BUY rejected -> 4xx", overdraw.status >= 400 && overdraw.status < 500, `got ${overdraw.status}`);
 
     const sellAll = await pc.call("user.trades.sell-all", "POST", `/api/portfolios/${portfolioId}/trades`, {
-      json: { assetId: asset.id, side: "SELL", quantity: "70", price: "110" }
+      json: { assetId: asset.id, side: "SELL", quantity: "71", price: "110" }
     });
-    check("full liquidation SELL rejected -> 4xx", sellAll.status >= 400 && sellAll.status < 500, `got ${sellAll.status}`);
+    check("oversell beyond holding rejected -> 4xx", sellAll.status >= 400 && sellAll.status < 500, `got ${sellAll.status}`);
 
     const sell = await pc.call("user.trades.sell", "POST", `/api/portfolios/${portfolioId}/trades`, {
       json: { assetId: asset.id, side: "SELL", quantity: "10", price: "110" }
@@ -723,6 +723,7 @@ async function main() {
   }
 
   // R2: concurrent oversell — position qty=60, try 8x SELL 30 concurrently
+  // (full liquidation allowed: 60 -> 30 -> 0, so at most two can succeed)
   {
     const results = await Promise.all(Array.from({ length: 8 }, () =>
       pc.call("race.oversell", "POST", `/api/portfolios/${portfolioId}/trades`, {
@@ -730,7 +731,7 @@ async function main() {
       })
     ));
     const succeeded = results.filter((r) => r.status === 201).length;
-    check("concurrent oversell: at most one success", succeeded <= 1, `succeeded=${succeeded}`);
+    check("concurrent oversell: bounded successes (<=2)", succeeded <= 2, `succeeded=${succeeded}`);
     const val = await pc.call("race.valuation.after-oversell", "GET", `/api/portfolios/${portfolioId}/valuation`);
     check("portfolio still consistent after race", val.status === 200, `got ${val.status}`);
   }

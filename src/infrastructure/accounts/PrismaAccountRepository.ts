@@ -182,8 +182,22 @@ export class PrismaAccountRepository implements AccountRepository {
     return records.map(toCardRecord);
   }
 
+  async countPaymentCards(userId: string): Promise<number> {
+    return this.prisma.paymentCard.count({ where: { userId } });
+  }
+
   async findPaymentCard(cardId: string): Promise<PaymentCardRecord | null> {
     const record = await this.prisma.paymentCard.findUnique({ where: { id: cardId } });
+    return record ? toCardRecord(record) : null;
+  }
+
+  async findActivePaymentCardByPanHash(
+    userId: string,
+    panHash: string
+  ): Promise<PaymentCardRecord | null> {
+    const record = await this.prisma.paymentCard.findFirst({
+      where: { userId, panHash, status: "ACTIVE" }
+    });
     return record ? toCardRecord(record) : null;
   }
 

@@ -6,7 +6,10 @@ export class MarketDataPollingWorker {
   private timer: NodeJS.Timeout | null = null;
   private currentRun: Promise<void> | null = null;
 
-  constructor(private readonly pollingService: MarketDataPollingService) {}
+  constructor(
+    private readonly pollingService: MarketDataPollingService,
+    private readonly onRunError: (error: unknown) => void = () => undefined
+  ) {}
 
   start(): void {
     if (this.timer) {
@@ -33,7 +36,7 @@ export class MarketDataPollingWorker {
 
     this.currentRun = this.pollingService.runDueProviders()
       .catch((error: unknown) => {
-        console.error("Scheduled market data polling failed.", error);
+        this.onRunError(error);
       })
       .finally(() => {
         this.currentRun = null;
